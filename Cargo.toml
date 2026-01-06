@@ -7,3 +7,6 @@ edition = "2024"
 rclrs = "*"
 sensor_msgs = "*"
 std_msgs = "*"
+
+[package.metadata.ros]
+install_to_share = ["srv"]
