@@ -1,6 +1,9 @@
 [package]
-name = "functional_memory_rs"
+name = "observational_context_rs"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+rclrs = "*"
+sensor_msgs = "*"
+std_msgs = "*"

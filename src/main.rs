@@ -1,71 +1,74 @@
-use anyhow::Result;
 use rclrs::*;
-use std_msgs::msg::String;
+use sensor_msgs::msg::Image as ImageMsg;
+use std_msgs::msg::String as StringMsg;
 use std::sync::{Arc, Mutex};
-mod lib;
 
-struct STMNode {
-    _node: rclrs::Node,
-    _subscription: rclrs::Subscription<String>,
-    short_term_memory: Arc<Mutex<lib::ShortTermMem>>,
-    feature_publisher: Arc<rclrs::Publisher<String>>,
+struct ObservationalContextNode {
+    node: Arc<Node>,
+    image_sub: Arc<Subscription<ImageMsg>>,
+    description_publisher: Arc<Publisher<StringMsg>>,
+    image_data: Arc<Mutex<Option<ImageMsg>>>,
 }
 
-impl STMNode {
+impl ObservationalContextNode {
     fn new(executor: &Executor) -> Result<Self, RclrsError> {
-        let node = executor.create_node("memory_rs_node")?;
+        let node = executor.create_node("observational_context")?;
         
-        // Create publisher for condensed features
-        let feature_publisher = Arc::new(node.create_publisher::<String>("/short_term_memory")?);
+        // Create publisher for image description
+        let description_publisher = Arc::new(node.create_publisher::<StringMsg>("image_description")?);
         
-        let short_term_memory = Arc::new(Mutex::new(lib::ShortTermMem::new()));
-        let short_term_memory_clone = Arc::clone(&short_term_memory);
-        let feature_publisher_clone = Arc::clone(&feature_publisher);
+        // Store image data for processing
+        let image_data: Arc<Mutex<Option<ImageMsg>>> = Arc::new(Mutex::new(None));
+        let image_data_clone = Arc::clone(&image_data);
+        let description_publisher_clone = Arc::clone(&description_publisher);
         
-        // Create subscriber for captions
-        let caption_subscription = node.create_subscription::<String, _>(
-            "caption_system",
-            move |msg: String| {
-                Self::memory_callback(msg, Arc::clone(&short_term_memory_clone), Arc::clone(&feature_publisher_clone));
+        // Create subscriber for image topic
+        let image_sub = node.create_subscription::<ImageMsg, _>(
+            "image",
+            move |msg: ImageMsg| {
+                *image_data_clone.lock().unwrap() = Some(msg);
             },
         )?;
         
-        Ok(STMNode {
-            _node: node,
-            _subscription: caption_subscription,
-            short_term_memory,
-            feature_publisher,
+        Ok(ObservationalContextNode {
+            node: node.into(),
+            image_sub: image_sub.into(),
+            description_publisher,
+            image_data,
         })
     }
     
-    fn memory_callback(msg: String, memory: Arc<Mutex<lib::ShortTermMem>>, publisher: Arc<rclrs::Publisher<String>>) {
-        println!("Received caption: {}", msg.data);
-        
-        // Add caption to short-term memory
-        if let Ok(mut mem) = memory.lock() {
-            mem.add(msg.data.clone());
-            
-            // Get condensed feature and publish it
-            let condensed_feature = mem.get_condensed_feature();
-            let count = mem.get_count();
-            
-            println!("Short-term memory now contains {} entries", count);
-            
-            // Publish the condensed feature
-            let feature_msg = String { data: condensed_feature };
-            match publisher.publish(feature_msg) {
-                Ok(_) => println!("Published condensed feature"),
-                Err(e) => println!("Failed to publish feature: {:?}", e),
-            }
-        }
+    fn process_image(&self, image: &ImageMsg) -> String {
+        // TODO: Implement image processing function here
+        // For now, return a placeholder description
+        format!("Processed image: {}x{}", image.width, image.height)
+    }
+    
+    fn publish_description(&self, description: String) -> Result<(), RclrsError> {
+        let description_msg = StringMsg { data: description };
+        self.description_publisher.publish(description_msg)?;
+        Ok(())
     }
 }
 
-fn main() -> Result<()> {
+fn main() -> Result<(), RclrsError> {
     let mut executor = Context::default_from_env()?.create_basic_executor();
-    let _short_term_mem_node = STMNode::new(&executor)?;
+    let observational_context_node = Arc::new(ObservationalContextNode::new(&executor)?);
+    let processing_node = Arc::clone(&observational_context_node);
     
-    println!("Short Term Memory node started. Waiting for vision system");
-    executor.spin(rclrs::SpinOptions::default()).first_error()?;
-    Ok(())
+    println!("Observational Context node started. Waiting for images...");
+    
+    // Process images in a separate thread to minimize memory usage
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_millis(33));
+        let image_guard = processing_node.image_data.lock().unwrap();
+        if let Some(ref image) = *image_guard {
+            let description = processing_node.process_image(image);
+            if let Err(e) = processing_node.publish_description(description) {
+                eprintln!("Failed to publish description: {:?}", e);
+            }
+        }
+    });
+    
+    executor.spin(SpinOptions::default()).first_error()
 }
