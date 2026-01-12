@@ -3,11 +3,8 @@ use sensor_msgs::msg::Image as ImageMsg;
 use std_msgs::msg::String as StringMsg;
 use std::sync::Arc; 
 
-// Service types will be generated from srv/DescribeImage.srv after building
-// Import will be: use observational_context_rs::srv::DescribeImage;
-// For now, this is a placeholder that will work once the package is built
-#[allow(unused_imports)]
-use observational_context_rs::srv::DescribeImage;
+// Service types will be generated from intel_msgs/srv/DescribeImage.srv after building
+use intel_msgs::srv::*;
 
 struct ObservationalContextNode {
     node: Arc<Node>,

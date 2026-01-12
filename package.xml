@@ -8,8 +8,7 @@
   <depend>rclrs</depend>
   <depend>std_msgs</depend>
   <depend>sensor_msgs</depend>
-  <buildtool_depend>rosidl_default_generators</buildtool_depend>
-  <buildtool_depend>rosidl_generator_rs</buildtool_depend>
+  <depend>intel_msgs</depend>
 
   <exec_depend>rosidl_default_runtime</exec_depend>
   <test_depend>ament_lint_common</test_depend>
